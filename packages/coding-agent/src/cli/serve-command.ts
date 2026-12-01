@@ -49,7 +49,10 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 const stamp = () => new Date().toISOString();
 
 function reachableUrl(host: string, port: number): string {
-	if (host !== "0.0.0.0" && host !== "::") return `http://${host}:${port}`;
+	if (host !== "0.0.0.0" && host !== "::") {
+		const formatted = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+		return `http://${formatted}:${port}`;
+	}
 	for (const entries of Object.values(networkInterfaces())) {
 		for (const info of entries ?? []) {
 			if (!info.internal && info.family === "IPv4") return `http://${info.address}:${port}`;
@@ -107,7 +110,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 			},
 		});
 
-	const { server, url } = await startServer(config, {
+	const { server } = await startServer(config, {
 		status: () => ({
 			startedAt,
 			loops: Object.fromEntries(loops.map((l) => [l.name, { lastTick: ticks[l.name], lastError: errors[l.name] }])),
@@ -117,7 +120,8 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 		}),
 		prompt: (text) => executor.runTask(text),
 	});
-	const actualPort = Number(new URL(url).port) || config.port;
+	const address = server.address();
+	const actualPort = typeof address === "object" && address ? address.port : config.port;
 	const advertisedUrl = reachableUrl(config.host, actualPort);
 	console.log(
 		`${APP_NAME} serve: listening on ${advertisedUrl} (${loops.map((l) => l.name).join(", ") || "no loops"})`,
