@@ -149,6 +149,38 @@ describe("local API", () => {
 			await new Promise((resolve) => server.close(resolve));
 		}
 	});
+
+	it("runs allowlisted CLI subcommands over POST /v1/cli and rejects others", async () => {
+		const cli = vi.fn(async (args: string[]) => ({ status: 0, stdout: JSON.stringify(args), stderr: "" }));
+		const { server, url } = await startServer(
+			{ host: "127.0.0.1", port: 0, token: "secret-token" },
+			{ status: () => ({ ok: 1 }), prompt: async () => "", cli },
+		);
+		try {
+			const auth = { authorization: "Bearer secret-token" };
+			expect(
+				(await fetch(`${url}/v1/cli`, { method: "POST", body: JSON.stringify({ args: ["status"] }) })).status,
+			).toBe(401);
+			const okRes = await fetch(`${url}/v1/cli`, {
+				method: "POST",
+				headers: auth,
+				body: JSON.stringify({ args: ["memory", "list", "--json"] }),
+			});
+			expect(okRes.status).toBe(200);
+			expect(await okRes.json()).toEqual({ status: 0, stdout: '["memory","list","--json"]', stderr: "" });
+			expect(
+				(
+					await fetch(`${url}/v1/cli`, {
+						method: "POST",
+						headers: auth,
+						body: JSON.stringify({ args: ["eval", "bad"] }),
+					})
+				).status,
+			).toBe(400);
+		} finally {
+			await new Promise((resolve) => server.close(resolve));
+		}
+	});
 });
 
 describe("loops", () => {

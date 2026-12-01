@@ -39,9 +39,31 @@ export function loadServeConfig(
 	return config;
 }
 
+export interface ServeCliResult {
+	status: number;
+	stdout: string;
+	stderr: string;
+}
+
+export const ALLOWED_SERVE_CLI_COMMANDS: ReadonlySet<string> = new Set([
+	"status",
+	"setup",
+	"memory",
+	"routines",
+	"skills",
+	"mcp",
+	"connect",
+	"model",
+	"auth",
+	"audit",
+	"wake",
+	"sleep",
+]);
+
 export interface ServeHandlers {
 	status(): Record<string, unknown>;
 	prompt(text: string): Promise<string>;
+	cli?(args: string[]): Promise<ServeCliResult>;
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -86,6 +108,16 @@ export function startServer(config: ServeConfig, handlers: ServeHandlers): Promi
 				if (typeof body.prompt !== "string" || !body.prompt.trim())
 					return send(res, 400, { error: "prompt is required" });
 				return send(res, 200, { text: await handlers.prompt(body.prompt) });
+			}
+			if (req.method === "POST" && path === "/v1/cli") {
+				const body = (await readJson(req)) as { args?: unknown };
+				if (!Array.isArray(body.args) || body.args.length === 0 || !body.args.every((a) => typeof a === "string"))
+					return send(res, 400, { error: "args must be a non-empty string array" });
+				const args = body.args as string[];
+				if (!ALLOWED_SERVE_CLI_COMMANDS.has(args[0]))
+					return send(res, 400, { error: `command '${args[0]}' is not allowed over /v1/cli` });
+				if (!handlers.cli) return send(res, 501, { error: "cli endpoint not enabled" });
+				return send(res, 200, await handlers.cli(args));
 			}
 			send(res, 404, { error: "not found" });
 		} catch (error) {

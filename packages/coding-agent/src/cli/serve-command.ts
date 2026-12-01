@@ -1,9 +1,19 @@
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
+import { join } from "node:path";
 import chalk from "chalk";
-import { APP_NAME } from "../config.ts";
+import { APP_NAME, getMemoryDir } from "../config.ts";
 import { BeeperClient, loadBeeperConfig } from "../core/messaging/beeper.ts";
 import { type Decider, MessagingStore, pollMessages } from "../core/messaging/gateway.ts";
-import { type Loop, loadServeConfig, type ServeConfig, startLoops, startServer } from "../core/serve.ts";
+import {
+	type Loop,
+	loadServeConfig,
+	type ServeCliResult,
+	type ServeConfig,
+	startLoops,
+	startServer,
+} from "../core/serve.ts";
 import {
 	buildServicePlan,
 	type CommandRunner,
@@ -26,7 +36,8 @@ Runs Brian in the foreground: routines (including the weekly audit), the messagi
 API (token in ~/.brian/agent/serve.json, send as Authorization: Bearer <token>):
   GET  /v1/health            no auth
   GET  /v1/status
-  POST /v1/prompt {prompt}   -> {text}`;
+  POST /v1/prompt {prompt}   -> {text}
+  POST /v1/cli {args}        -> {status, stdout, stderr}`;
 
 const WAKE_HELP = `Usage: ${APP_NAME} wake [--status]
        ${APP_NAME} sleep
@@ -38,11 +49,30 @@ sleep  Stop the background service and remove it so it doesn't start at login.`;
 export interface ServeDeps {
 	executor?: RoutineExecutor;
 	decide?: Decider;
+	cli?: (args: string[]) => Promise<ServeCliResult>;
 	routines?: RoutineStore;
 	messaging?: MessagingStore;
 	config?: ServeConfig;
 	beeperConfigFile?: string;
 	signal?: AbortSignal;
+}
+
+function runCliSubcommand(cliArgs: string[]): Promise<ServeCliResult> {
+	return new Promise((resolve) => {
+		const entry = process.argv[1];
+		const args = [...process.execArgv, ...(entry ? [entry] : []), ...cliArgs];
+		const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
+		let stdout = "";
+		let stderr = "";
+		child.stdout.on("data", (chunk: Buffer) => {
+			stdout += chunk.toString();
+		});
+		child.stderr.on("data", (chunk: Buffer) => {
+			stderr += chunk.toString();
+		});
+		child.on("error", (error) => resolve({ status: 1, stdout, stderr: error.message }));
+		child.on("close", (code) => resolve({ status: code ?? 1, stdout, stderr }));
+	});
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -128,8 +158,10 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 			routines: routines.list().length,
 			beeperConnected: Boolean(loadBeeperConfig(deps.beeperConfigFile)),
 			pendingDrafts: messaging.pendingDrafts().length,
+			isSetUp: existsSync(join(getMemoryDir(), "Agent", "User.md")),
 		}),
 		prompt: (text) => executor.runTask(text),
+		cli: deps.cli ?? runCliSubcommand,
 	});
 	const address = server.address();
 	const actualPort = typeof address === "object" && address ? address.port : config.port;

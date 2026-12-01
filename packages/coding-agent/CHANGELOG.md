@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `brian serve` now exposes authenticated `POST /v1/cli` for allowlisted subcommands (`status`, `setup`, `memory`, `routines`, `skills`, `mcp`, `connect`, `model`, `auth`, `audit`, `wake`, `sleep`) and reports `isSetUp` in `GET /v1/status` so remote clients such as Brian Desktop have full parity with local mode
+
 ## [0.2.4] - 2026-12-01
 
 ### Added
