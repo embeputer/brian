@@ -76,12 +76,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 		console.error(chalk.red("Error: --port must be 0-65535"));
 		return 1;
 	}
-	const baseConfig =
-		deps.config ??
-		loadServeConfig(undefined, {
-			...(hostFlag ? { host: hostFlag } : {}),
-			...(portFlag !== undefined ? { port: portFlag } : {}),
-		});
+	const baseConfig = deps.config ?? loadServeConfig(undefined, hostFlag ? { host: hostFlag } : {});
 	const config: ServeConfig = {
 		...baseConfig,
 		...(hostFlag ? { host: hostFlag } : {}),
