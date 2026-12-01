@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- `brian routines history --json` outputs structured routine run history for external clients such as Brian Desktop ([#42](https://github.com/embeputer/brian/pull/42))
+- `brian setup` and `brian wake` auto-schedule the weekly skill and memory audit, and Brian's system prompt encourages capturing reusable workflows via `brian skill new` ([#43](https://github.com/embeputer/brian/pull/43))
+
+### Changed
+
+- `brian serve` and `brian wake` now bind to `0.0.0.0` by default (instead of `127.0.0.1`) so the server is reachable over LAN and Tailscale without manual config edits, while probing loopback locally during wake health checks ([#44](https://github.com/embeputer/brian/pull/44))
+
 ### Fixed
 
 - Credential reads now notice when another process rewrites `auth.json` with content of the same length right after Brian loaded it. Previously the change could be missed and the old credential returned until the file changed again ([#40](https://github.com/embeputer/brian/pull/40))
