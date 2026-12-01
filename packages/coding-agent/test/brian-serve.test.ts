@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runServe, runSleep, runWake } from "../src/cli/serve-command.ts";
 import { MessagingStore } from "../src/core/messaging/gateway.ts";
 import { loadServeConfig, startLoops, startServer } from "../src/core/serve.ts";
+import { ServeFolderBridge } from "../src/core/serve-bridge.ts";
 import {
 	buildServicePlan,
 	type CommandRunner,
@@ -339,6 +340,63 @@ describe("loops", () => {
 			expect(cancelRes.status).toBe(200);
 			expect(await cancelRes.json()).toEqual({ ok: true });
 		} finally {
+			await new Promise((r) => server.close(r));
+		}
+	});
+
+	it("bridges reverse local-folder invoke/response over /v1/bridge/*", async () => {
+		const bridge = new ServeFolderBridge();
+		const { server, url } = await startServer(
+			{ host: "127.0.0.1", port: 0, token: "s" },
+			{ status: () => ({}), prompt: async () => "", bridge },
+		);
+		const ac = new AbortController();
+		try {
+			const sseRes = await fetch(`${url}/v1/bridge/events?folderName=my-proj&folderPath=%2FUsers%2Fem%2Fmy-proj`, {
+				headers: { authorization: "Bearer s" },
+				signal: ac.signal,
+			});
+			expect(sseRes.status).toBe(200);
+			const reader = sseRes.body!.getReader();
+			const dec = new TextDecoder();
+			await reader.read(); // : connected
+
+			const stRes = await fetch(`${url}/v1/bridge/status`, { headers: { authorization: "Bearer s" } });
+			expect(await stRes.json()).toEqual({
+				connected: true,
+				folderName: "my-proj",
+				folderPath: "/Users/em/my-proj",
+			});
+
+			const invokePromise = fetch(`${url}/v1/bridge/invoke`, {
+				method: "POST",
+				headers: { authorization: "Bearer s", "content-type": "application/json" },
+				body: JSON.stringify({ action: "list", params: { path: "." } }),
+			});
+
+			let buf = "";
+			while (!buf.includes("data: ")) {
+				const chunk = await reader.read();
+				if (chunk.done) break;
+				buf += dec.decode(chunk.value);
+			}
+			const dataLine = buf.split("\n").find((l) => l.startsWith("data: "))!;
+			const req = JSON.parse(dataLine.slice(6)) as { id: string; action: string };
+			expect(req.action).toBe("list");
+
+			const respRes = await fetch(`${url}/v1/bridge/response`, {
+				method: "POST",
+				headers: { authorization: "Bearer s", "content-type": "application/json" },
+				body: JSON.stringify({ id: req.id, ok: true, result: "README.md\nsrc/" }),
+			});
+			expect(await respRes.json()).toEqual({ matched: true });
+
+			const invokeRes = await invokePromise;
+			expect(invokeRes.status).toBe(200);
+			expect(await invokeRes.json()).toEqual({ result: "README.md\nsrc/" });
+		} finally {
+			ac.abort();
+			bridge.stop();
 			await new Promise((r) => server.close(r));
 		}
 	});

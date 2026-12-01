@@ -18,6 +18,11 @@ export class ProcessRpcBridge implements ServeRpcHandler {
 	private readonly clients = new Set<ServerResponse>();
 	private keepaliveTimer: NodeJS.Timeout | null = null;
 	private stopped = false;
+	private extraEnv: Record<string, string> = {};
+
+	setEnv(env: Record<string, string>): void {
+		this.extraEnv = { ...env };
+	}
 
 	private ensureChild(): ChildProcessWithoutNullStreams {
 		if (this.child && !this.child.killed && this.child.exitCode === null) {
@@ -25,7 +30,10 @@ export class ProcessRpcBridge implements ServeRpcHandler {
 		}
 		const entry = process.argv[1];
 		const args = [...process.execArgv, ...(entry ? [entry] : []), "--mode", "rpc"];
-		const child = spawn(process.execPath, args, { stdio: ["pipe", "pipe", "pipe"] });
+		const child = spawn(process.execPath, args, {
+			stdio: ["pipe", "pipe", "pipe"],
+			env: { ...process.env, ...this.extraEnv },
+		});
 		this.child = child;
 		this.stdoutBuffer = "";
 		this.stderrBuffer = "";

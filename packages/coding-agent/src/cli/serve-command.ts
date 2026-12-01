@@ -15,6 +15,7 @@ import {
 	startServer,
 } from "../core/serve.ts";
 import { ServeAuthBridge, type ServeAuthHandler } from "../core/serve-auth.ts";
+import { type ServeBridgeHandler, ServeFolderBridge } from "../core/serve-bridge.ts";
 import { ProcessRpcBridge, type ServeRpcHandler } from "../core/serve-rpc.ts";
 import {
 	buildServicePlan,
@@ -56,6 +57,7 @@ export interface ServeDeps {
 	cli?: (args: string[]) => Promise<ServeCliResult>;
 	rpc?: ServeRpcHandler;
 	auth?: ServeAuthHandler;
+	bridge?: ServeBridgeHandler;
 	routines?: RoutineStore;
 	messaging?: MessagingStore;
 	config?: ServeConfig;
@@ -159,6 +161,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 
 	const rpcBridge = deps.rpc ?? new ProcessRpcBridge();
 	const authBridge = deps.auth ?? new ServeAuthBridge();
+	const folderBridge = deps.bridge ?? new ServeFolderBridge();
 	const { server } = await startServer(config, {
 		status: () => ({
 			startedAt,
@@ -168,14 +171,22 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 			pendingDrafts: messaging.pendingDrafts().length,
 			isSetUp: existsSync(join(getMemoryDir(), "Agent", "User.md")),
 			rpcSupported: true,
+			sharedFolder: folderBridge.status(),
 		}),
 		prompt: (text) => executor.runTask(text),
 		cli: deps.cli ?? runCliSubcommand,
 		rpc: rpcBridge,
 		auth: authBridge,
+		bridge: folderBridge,
 	});
 	const address = server.address();
 	const actualPort = typeof address === "object" && address ? address.port : config.port;
+	if (rpcBridge instanceof ProcessRpcBridge) {
+		rpcBridge.setEnv({
+			BRIAN_SERVE_URL: `http://127.0.0.1:${actualPort}`,
+			BRIAN_SERVE_TOKEN: config.token,
+		});
+	}
 	const advertisedUrl = reachableUrl(config.host, actualPort);
 	console.log(
 		`${APP_NAME} serve: listening on ${advertisedUrl} (${loops.map((l) => l.name).join(", ") || "no loops"})`,
@@ -196,6 +207,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 	stopLoops();
 	rpcBridge.stop();
 	authBridge.stop();
+	folderBridge.stop();
 	await new Promise((resolve) => server.close(resolve));
 	return 0;
 }

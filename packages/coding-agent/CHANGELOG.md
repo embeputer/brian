@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `brian serve` now includes a reverse local-folder gateway (`/v1/bridge/events`, `/v1/bridge/status`, `/v1/bridge/invoke`, `/v1/bridge/response`) and a built-in `local_folder` tool so a remote Brian instance can safely list, read, write, and search files inside a folder explicitly shared from Brian Desktop
+
 ## [0.2.7] - 2026-12-01
 
 ### Added

@@ -5,6 +5,7 @@ import browserExtension from "./browser/index.ts";
 import codemodeExtension from "./codemode/index.ts";
 import contextPruningExtension from "./context-pruning/compress_context.ts";
 import llamaExtension from "./llama/index.ts";
+import localFolderExtension from "./local-folder/index.ts";
 import mcpExtension from "./mcp/index.ts";
 import memoryExtension from "./memory/index.ts";
 import messagesExtension from "./messages/index.ts";
@@ -27,4 +28,5 @@ export const builtInExtensions: InlineExtension[] = [
 	{ name: "brian", factory: brianExtension },
 	{ name: "audit", factory: auditExtension },
 	{ name: "messages", factory: messagesExtension },
+	{ name: "local_folder", factory: localFolderExtension },
 ];

@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { APP_NAME, getAgentDir, VERSION } from "../config.ts";
 import type { ServeAuthHandler } from "./serve-auth.ts";
+import type { ServeBridgeHandler } from "./serve-bridge.ts";
 import type { ServeRpcHandler } from "./serve-rpc.ts";
 
 export const DEFAULT_SERVE_HOST = "0.0.0.0";
@@ -69,6 +70,7 @@ export interface ServeHandlers {
 	cli?(args: string[]): Promise<ServeCliResult>;
 	rpc?: Pick<ServeRpcHandler, "subscribe" | "sendCommand">;
 	auth?: Pick<ServeAuthHandler, "listProviders" | "start" | "status" | "answer" | "cancel">;
+	bridge?: Pick<ServeBridgeHandler, "subscribe" | "status" | "invoke" | "respond">;
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -171,6 +173,48 @@ export function startServer(config: ServeConfig, handlers: ServeHandlers): Promi
 			if (req.method === "POST" && authCancelMatch) {
 				if (!handlers.auth) return send(res, 501, { error: "auth endpoint not enabled" });
 				return send(res, 200, { ok: handlers.auth.cancel(decodeURIComponent(authCancelMatch[1])) });
+			}
+			if (req.method === "GET" && path === "/v1/bridge/events") {
+				if (!handlers.bridge) return send(res, 501, { error: "bridge endpoint not enabled" });
+				const parsedUrl = new URL(req.url ?? "/", "http://localhost");
+				const folderName = parsedUrl.searchParams.get("folderName") ?? "";
+				const folderPath = parsedUrl.searchParams.get("folderPath") ?? "";
+				handlers.bridge.subscribe(res, folderName, folderPath);
+				return;
+			}
+			if (req.method === "GET" && path === "/v1/bridge/status") {
+				if (!handlers.bridge) return send(res, 501, { error: "bridge endpoint not enabled" });
+				return send(res, 200, handlers.bridge.status());
+			}
+			if (req.method === "POST" && path === "/v1/bridge/invoke") {
+				if (!handlers.bridge) return send(res, 501, { error: "bridge endpoint not enabled" });
+				const body = (await readJson(req, MAX_RPC_BODY)) as { action?: unknown; params?: unknown };
+				if (typeof body.action !== "string" || !body.action.trim())
+					return send(res, 400, { error: "action is required" });
+				const params =
+					body.params && typeof body.params === "object" && !Array.isArray(body.params)
+						? (body.params as Record<string, unknown>)
+						: {};
+				return send(res, 200, { result: await handlers.bridge.invoke(body.action.trim(), params) });
+			}
+			if (req.method === "POST" && path === "/v1/bridge/response") {
+				if (!handlers.bridge) return send(res, 501, { error: "bridge endpoint not enabled" });
+				const body = (await readJson(req, MAX_RPC_BODY)) as {
+					id?: unknown;
+					ok?: unknown;
+					result?: unknown;
+					error?: unknown;
+				};
+				if (typeof body.id !== "string" || typeof body.ok !== "boolean")
+					return send(res, 400, { error: "id and ok are required" });
+				return send(res, 200, {
+					matched: handlers.bridge.respond(
+						body.id,
+						body.ok,
+						body.result,
+						typeof body.error === "string" ? body.error : undefined,
+					),
+				});
 			}
 			send(res, 404, { error: "not found" });
 		} catch (error) {
