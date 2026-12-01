@@ -66,11 +66,27 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 		console.log(SERVE_HELP);
 		return 0;
 	}
-	const config = { ...(deps.config ?? loadServeConfig()) };
+	let hostFlag: string | undefined;
+	let portFlag: number | undefined;
 	for (let i = 0; i < args.length; i++) {
-		if (args[i] === "--port") config.port = Number(args[++i]);
-		else if (args[i] === "--host") config.host = args[++i] ?? config.host;
+		if (args[i] === "--port") portFlag = Number(args[++i]);
+		else if (args[i] === "--host") hostFlag = args[++i];
 	}
+	if (portFlag !== undefined && (!Number.isInteger(portFlag) || portFlag < 0 || portFlag > 65535)) {
+		console.error(chalk.red("Error: --port must be 0-65535"));
+		return 1;
+	}
+	const baseConfig =
+		deps.config ??
+		loadServeConfig(undefined, {
+			...(hostFlag ? { host: hostFlag } : {}),
+			...(portFlag !== undefined ? { port: portFlag } : {}),
+		});
+	const config: ServeConfig = {
+		...baseConfig,
+		...(hostFlag ? { host: hostFlag } : {}),
+		...(portFlag !== undefined ? { port: portFlag } : {}),
+	};
 	if (!Number.isInteger(config.port) || config.port < 0 || config.port > 65535) {
 		console.error(chalk.red("Error: --port must be 0-65535"));
 		return 1;

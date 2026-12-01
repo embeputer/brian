@@ -24,14 +24,16 @@ Logs go to `~/.brian/agent/logs/serve.log`. On Linux, user services stop when yo
 The service runs `brian serve`. You can run it yourself in the foreground:
 
 ```bash
-brian serve [--port 7333] [--host 127.0.0.1] [--no-routines] [--no-gateway]
+brian serve [--port 7333] [--host 0.0.0.0] [--no-routines] [--no-gateway]
 ```
 
 It runs:
 
 - **routines**: due reminders and tasks every 30s, including the weekly audit when scheduled (`brian audit --schedule`);
 - **gateway**: your chats through Beeper every 30s, once `brian connect beeper` is done (no restart needed);
-- **local API** on `127.0.0.1:7333` for apps such as the desktop app.
+- **API** on `0.0.0.0:7333` by default (reachable over LAN and Tailscale with bearer-token auth; pass `--host 127.0.0.1` or set `"host": "127.0.0.1"` in `~/.brian/agent/serve.json` for loopback-only).
+
+Upgrading from an older release whose `~/.brian/agent/serve.json` saved `"host": "127.0.0.1"`: update `"host"` to `"0.0.0.0"` in `~/.brian/agent/serve.json` and re-run `brian wake` to expose it over LAN/Tailscale.
 
 ### Restarts
 
