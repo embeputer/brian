@@ -106,9 +106,10 @@ describe("service plan", () => {
 });
 
 describe("serve config", () => {
-	it("creates a token once and keeps it private", () => {
+	it("creates a token once, binds to 0.0.0.0 by default, and keeps the file private", () => {
 		const file = join(root, "serve.json");
 		const first = loadServeConfig(file);
+		expect(first.host).toBe("0.0.0.0");
 		expect(first.token.length).toBeGreaterThan(20);
 		expect(statSync(file).mode & 0o777).toBe(0o600);
 		expect(loadServeConfig(file).token).toBe(first.token);

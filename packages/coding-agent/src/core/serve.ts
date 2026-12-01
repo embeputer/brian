@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { APP_NAME, getAgentDir, VERSION } from "../config.ts";
 
+export const DEFAULT_SERVE_HOST = "0.0.0.0";
 export const DEFAULT_SERVE_PORT = 7333;
 const MAX_BODY = 1024 * 1024;
 
@@ -23,7 +24,7 @@ export function loadServeConfig(file: string = getServeConfigPath()): ServeConfi
 	let saved: Partial<ServeConfig> = {};
 	if (existsSync(file)) saved = JSON.parse(readFileSync(file, "utf8")) as Partial<ServeConfig>;
 	const config: ServeConfig = {
-		host: saved.host ?? "127.0.0.1",
+		host: saved.host ?? DEFAULT_SERVE_HOST,
 		port: saved.port ?? DEFAULT_SERVE_PORT,
 		token: saved.token ?? randomBytes(24).toString("base64url"),
 	};

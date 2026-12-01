@@ -163,6 +163,8 @@ export async function runWake(args: string[], deps: WakeDeps = {}): Promise<numb
 	const run = deps.run ?? runCommand;
 	const config = deps.config ?? loadServeConfig();
 	const url = `http://${config.host}:${config.port}`;
+	const probeHost = config.host === "0.0.0.0" ? "127.0.0.1" : config.host === "::" ? "[::1]" : config.host;
+	const probeUrl = `http://${probeHost}:${config.port}`;
 	if (args.includes("--status")) {
 		console.log(`${APP_NAME}: ${serviceState(plan, run)} (${plan.kind}, ${plan.file})`);
 		return 0;
@@ -180,7 +182,7 @@ export async function runWake(args: string[], deps: WakeDeps = {}): Promise<numb
 	} catch {
 		// best-effort: wake still succeeds if routine storage is read-only
 	}
-	if (await waitForHealth(url, deps.fetch ?? fetch, deps.waitMs ?? 10_000)) {
+	if (await waitForHealth(probeUrl, deps.fetch ?? fetch, deps.waitMs ?? 10_000)) {
 		console.log(`${chalk.green(`${APP_NAME} is awake`)} at ${url}. It starts when you log in.`);
 	} else {
 		console.log(
