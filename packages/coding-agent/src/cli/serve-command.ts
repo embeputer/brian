@@ -68,7 +68,8 @@ export interface ServeDeps {
 function runCliSubcommand(cliArgs: string[]): Promise<ServeCliResult> {
 	return new Promise((resolve) => {
 		const entry = process.argv[1];
-		const args = [...process.execArgv, ...(entry ? [entry] : []), ...cliArgs];
+		const includeEntry = Boolean(entry && !entry.startsWith("/$bunfs/"));
+		const args = [...process.execArgv, ...(includeEntry && entry ? [entry] : []), ...cliArgs];
 		const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
 		let stdout = "";
 		let stderr = "";
@@ -160,8 +161,9 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 		});
 
 	const rpcBridge = deps.rpc ?? new ProcessRpcBridge();
-	const authBridge = deps.auth ?? new ServeAuthBridge();
+	const authBridge = deps.auth ?? new ServeAuthBridge({ onLoginSuccess: () => rpcBridge.restart?.() });
 	const folderBridge = deps.bridge ?? new ServeFolderBridge();
+	const cliRunner = deps.cli ?? runCliSubcommand;
 	const { server } = await startServer(config, {
 		status: () => ({
 			startedAt,
@@ -174,7 +176,21 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 			sharedFolder: folderBridge.status(),
 		}),
 		prompt: (text) => executor.runTask(text),
-		cli: deps.cli ?? runCliSubcommand,
+		cli: async (cliArgs) => {
+			const result = await cliRunner(cliArgs);
+			const cmd = cliArgs[0];
+			const sub = cliArgs[1];
+			if (
+				result.status === 0 &&
+				(cmd === "setup" ||
+					cmd === "model" ||
+					((cmd === "skill" || cmd === "skills") &&
+						(sub === "new" || sub === "add" || sub === "remove" || sub === "rm")))
+			) {
+				rpcBridge.restart?.();
+			}
+			return result;
+		},
 		rpc: rpcBridge,
 		auth: authBridge,
 		bridge: folderBridge,

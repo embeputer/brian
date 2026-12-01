@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `brian serve`: allow `skill` (singular) in `/v1/cli`, fix child process spawning in compiled Bun binaries (`/$bunfs/`), add `POST /v1/rpc/restart`, and auto-restart the persistent RPC child after interactive login, `setup`, `model`, or `skill` mutations so remote clients immediately see new credentials, models, and skills
+- `brian skill new`: accept optional `--instructions <text>` so remote starter skills include full instructions
+
 ## [0.2.8] - 2026-12-01
 
 ### Added

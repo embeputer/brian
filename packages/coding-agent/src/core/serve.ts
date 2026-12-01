@@ -54,6 +54,7 @@ export const ALLOWED_SERVE_CLI_COMMANDS: ReadonlySet<string> = new Set([
 	"setup",
 	"memory",
 	"routines",
+	"skill",
 	"skills",
 	"mcp",
 	"connect",
@@ -68,7 +69,7 @@ export interface ServeHandlers {
 	status(): Record<string, unknown>;
 	prompt(text: string): Promise<string>;
 	cli?(args: string[]): Promise<ServeCliResult>;
-	rpc?: Pick<ServeRpcHandler, "subscribe" | "sendCommand">;
+	rpc?: Pick<ServeRpcHandler, "subscribe" | "sendCommand" | "restart">;
 	auth?: Pick<ServeAuthHandler, "listProviders" | "start" | "status" | "answer" | "cancel">;
 	bridge?: Pick<ServeBridgeHandler, "subscribe" | "status" | "invoke" | "respond">;
 }
@@ -141,6 +142,11 @@ export function startServer(config: ServeConfig, handlers: ServeHandlers): Promi
 				if (!raw) return send(res, 400, { error: "command body is required" });
 				JSON.parse(raw);
 				handlers.rpc.sendCommand(raw);
+				return send(res, 200, { ok: true });
+			}
+			if (req.method === "POST" && path === "/v1/rpc/restart") {
+				if (!handlers.rpc?.restart) return send(res, 501, { error: "rpc restart not enabled" });
+				handlers.rpc.restart();
 				return send(res, 200, { ok: true });
 			}
 			if (req.method === "GET" && path === "/v1/auth/providers") {

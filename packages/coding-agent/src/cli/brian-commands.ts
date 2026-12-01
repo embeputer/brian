@@ -428,22 +428,28 @@ export function addSkill(source: string, skillsDir: string = userSkillsDir(), fo
 	return target;
 }
 
-export function createSkill(name: string, description: string, skillsDir: string = userSkillsDir()): string {
+export function createSkill(
+	name: string,
+	description: string,
+	skillsDir: string = userSkillsDir(),
+	instructions?: string,
+): string {
 	if (!SKILL_NAME.test(name))
 		throw new Error(`invalid skill name ${JSON.stringify(name)}: use lowercase letters, digits, and -`);
 	const target = join(skillsDir, name);
 	if (existsSync(target)) throw new Error(`skill ${name} already exists`);
 	mkdirSync(target, { recursive: true });
+	const body = instructions?.trim() || "Steps Brian should follow for this skill.";
 	writeFileSync(
 		join(target, "SKILL.md"),
-		`---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n# ${name}\n\nSteps Brian should follow for this skill.\n`,
+		`---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n# ${name}\n\n${body}\n`,
 	);
 	return join(target, "SKILL.md");
 }
 
 function runSkill(args: string[]): number {
 	const [sub, ...rest] = args;
-	const flags = parseFlags(rest, ["--description", "-d"]);
+	const flags = parseFlags(rest, ["--description", "-d", "--instructions"]);
 	const help = `Usage: ${APP_NAME} skill <command>
 
   list [--json]                 List loaded skills (user, project, packages)
@@ -489,7 +495,8 @@ function runSkill(args: string[]): number {
 			case "create": {
 				const description = flags.values.get("--description") ?? flags.values.get("-d");
 				if (!flags.positional[0] || !description) return fail("new needs <name> and --description");
-				console.log(createSkill(flags.positional[0], description));
+				const instructions = flags.values.get("--instructions");
+				console.log(createSkill(flags.positional[0], description, userSkillsDir(), instructions));
 				return 0;
 			}
 			case "remove":

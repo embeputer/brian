@@ -4,6 +4,7 @@ import type { ServerResponse } from "node:http";
 export interface ServeRpcHandler {
 	subscribe(res: ServerResponse): void;
 	sendCommand(line: string): void;
+	restart?(): void;
 	stop(): void;
 }
 
@@ -29,7 +30,8 @@ export class ProcessRpcBridge implements ServeRpcHandler {
 			return this.child;
 		}
 		const entry = process.argv[1];
-		const args = [...process.execArgv, ...(entry ? [entry] : []), "--mode", "rpc"];
+		const includeEntry = Boolean(entry && !entry.startsWith("/$bunfs/"));
+		const args = [...process.execArgv, ...(includeEntry && entry ? [entry] : []), "--mode", "rpc"];
 		const child = spawn(process.execPath, args, {
 			stdio: ["pipe", "pipe", "pipe"],
 			env: { ...process.env, ...this.extraEnv },
@@ -67,8 +69,8 @@ export class ProcessRpcBridge implements ServeRpcHandler {
 		return child;
 	}
 
-	private broadcast(kind: "data" | "stderr", line: string): void {
-		const payload = kind === "data" ? `data: ${line}\n\n` : `event: stderr\ndata: ${line}\n\n`;
+	private broadcast(kind: "data" | "stderr" | "rpc_restarted", line: string): void {
+		const payload = kind === "data" ? `data: ${line}\n\n` : `event: ${kind}\ndata: ${line}\n\n`;
 		for (const client of this.clients) {
 			if (client.writableEnded || client.destroyed) {
 				this.clients.delete(client);
@@ -121,6 +123,22 @@ export class ProcessRpcBridge implements ServeRpcHandler {
 		if (this.stopped) throw new Error("server stopping");
 		const child = this.ensureChild();
 		child.stdin.write(`${line.replace(/\r?\n/g, "")}\n`);
+	}
+
+	restart(): void {
+		if (this.stopped) return;
+		if (this.child) {
+			const old = this.child;
+			this.child = null;
+			try {
+				old.stdin.end();
+				old.kill();
+			} catch {}
+		}
+		if (this.clients.size > 0) {
+			this.ensureChild();
+			this.broadcast("rpc_restarted", "{}");
+		}
 	}
 
 	stop(): void {

@@ -113,6 +113,11 @@ function waitForUpdate(session: ActiveAuthSession, ms: number): Promise<void> {
 
 export class ServeAuthBridge implements ServeAuthHandler {
 	private readonly sessions = new Map<string, ActiveAuthSession>();
+	private readonly onLoginSuccess?: (provider: string) => void;
+
+	constructor(options: { onLoginSuccess?: (provider: string) => void } = {}) {
+		this.onLoginSuccess = options.onLoginSuccess;
+	}
 
 	async listProviders(): Promise<ServeAuthProviderInfo[]> {
 		const runtime = await ModelRuntime.create();
@@ -218,6 +223,7 @@ export class ServeAuthBridge implements ServeAuthHandler {
 					session.defaultModel = ref;
 				}
 				session.status = "done";
+				this.onLoginSuccess?.(provider.id);
 			} catch (err) {
 				session.status = "error";
 				session.error = err instanceof Error ? err.message : String(err);
