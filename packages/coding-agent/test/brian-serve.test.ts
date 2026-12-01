@@ -252,6 +252,96 @@ describe("loops", () => {
 		expect(n).toBe(3);
 		expect(errors).toEqual(["x: boom"]);
 	});
+	it("bridges interactive auth provider listing, login start, poll, answer, and cancel over /v1/auth/*", async () => {
+		const answers: string[] = [];
+		const auth = {
+			async listProviders() {
+				return [{ id: "xai", name: "xAI", connected: false, methods: ["oauth" as const, "api_key" as const] }];
+			},
+			async start(provider: string, method?: "oauth" | "api_key") {
+				return {
+					id: "sess-1",
+					provider,
+					method: method ?? ("oauth" as const),
+					status: "running" as const,
+					events: [
+						{ type: "device_code" as const, userCode: "ABCD-1234", verificationUri: "https://x.ai/device" },
+					],
+					pendingPrompt: { type: "secret" as const, message: "Paste key" },
+				};
+			},
+			status(id: string) {
+				if (id !== "sess-1") return null;
+				return {
+					id,
+					provider: "xai",
+					method: "oauth" as const,
+					status: answers.length > 0 ? ("done" as const) : ("running" as const),
+					events: [],
+					pendingPrompt: null,
+				};
+			},
+			async answer(id: string, value: string) {
+				if (id !== "sess-1") return null;
+				answers.push(value);
+				return {
+					id,
+					provider: "xai",
+					method: "oauth" as const,
+					status: "done" as const,
+					events: [],
+					pendingPrompt: null,
+					defaultModel: "xai/grok-4",
+				};
+			},
+			cancel(id: string) {
+				return id === "sess-1";
+			},
+		};
+		const { server, url } = await startServer(
+			{ host: "127.0.0.1", port: 0, token: "s" },
+			{ status: () => ({}), prompt: async () => "", auth },
+		);
+		try {
+			const listRes = await fetch(`${url}/v1/auth/providers`, { headers: { authorization: "Bearer s" } });
+			expect(listRes.status).toBe(200);
+			expect(await listRes.json()).toEqual({
+				providers: [{ id: "xai", name: "xAI", connected: false, methods: ["oauth", "api_key"] }],
+			});
+
+			const startRes = await fetch(`${url}/v1/auth/login/start`, {
+				method: "POST",
+				headers: { authorization: "Bearer s", "content-type": "application/json" },
+				body: JSON.stringify({ provider: "xai", method: "oauth" }),
+			});
+			expect(startRes.status).toBe(200);
+			const started = (await startRes.json()) as { id: string; events: Array<{ userCode?: string }> };
+			expect(started.id).toBe("sess-1");
+			expect(started.events[0]?.userCode).toBe("ABCD-1234");
+
+			const ansRes = await fetch(`${url}/v1/auth/login/sess-1/answer`, {
+				method: "POST",
+				headers: { authorization: "Bearer s", "content-type": "application/json" },
+				body: JSON.stringify({ value: "my-secret" }),
+			});
+			expect(ansRes.status).toBe(200);
+			expect(await ansRes.json()).toMatchObject({ status: "done", defaultModel: "xai/grok-4" });
+			expect(answers).toEqual(["my-secret"]);
+
+			const statusRes = await fetch(`${url}/v1/auth/login/sess-1`, { headers: { authorization: "Bearer s" } });
+			expect(statusRes.status).toBe(200);
+			expect(await statusRes.json()).toMatchObject({ status: "done" });
+
+			const cancelRes = await fetch(`${url}/v1/auth/login/sess-1/cancel`, {
+				method: "POST",
+				headers: { authorization: "Bearer s" },
+			});
+			expect(cancelRes.status).toBe(200);
+			expect(await cancelRes.json()).toEqual({ ok: true });
+		} finally {
+			await new Promise((r) => server.close(r));
+		}
+	});
 });
 
 describe("brian serve", () => {

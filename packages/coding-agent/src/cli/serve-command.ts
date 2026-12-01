@@ -14,6 +14,7 @@ import {
 	startLoops,
 	startServer,
 } from "../core/serve.ts";
+import { ServeAuthBridge, type ServeAuthHandler } from "../core/serve-auth.ts";
 import { ProcessRpcBridge, type ServeRpcHandler } from "../core/serve-rpc.ts";
 import {
 	buildServicePlan,
@@ -54,6 +55,7 @@ export interface ServeDeps {
 	decide?: Decider;
 	cli?: (args: string[]) => Promise<ServeCliResult>;
 	rpc?: ServeRpcHandler;
+	auth?: ServeAuthHandler;
 	routines?: RoutineStore;
 	messaging?: MessagingStore;
 	config?: ServeConfig;
@@ -156,6 +158,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 		});
 
 	const rpcBridge = deps.rpc ?? new ProcessRpcBridge();
+	const authBridge = deps.auth ?? new ServeAuthBridge();
 	const { server } = await startServer(config, {
 		status: () => ({
 			startedAt,
@@ -169,6 +172,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 		prompt: (text) => executor.runTask(text),
 		cli: deps.cli ?? runCliSubcommand,
 		rpc: rpcBridge,
+		auth: authBridge,
 	});
 	const address = server.address();
 	const actualPort = typeof address === "object" && address ? address.port : config.port;
@@ -191,6 +195,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 	});
 	stopLoops();
 	rpcBridge.stop();
+	authBridge.stop();
 	await new Promise((resolve) => server.close(resolve));
 	return 0;
 }

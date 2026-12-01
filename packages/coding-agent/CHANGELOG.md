@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `brian serve` now exposes authenticated interactive provider login endpoints (`GET /v1/auth/providers`, `POST /v1/auth/login/start`, `GET /v1/auth/login/:id`, `POST /v1/auth/login/:id/answer`, `POST /v1/auth/login/:id/cancel`) so remote desktop clients can complete OAuth device-code, browser OAuth, and API key sign-ins directly in-app
+
 ## [0.2.6] - 2026-12-01
 
 ### Added

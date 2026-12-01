@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { APP_NAME, getAgentDir, VERSION } from "../config.ts";
+import type { ServeAuthHandler } from "./serve-auth.ts";
 import type { ServeRpcHandler } from "./serve-rpc.ts";
 
 export const DEFAULT_SERVE_HOST = "0.0.0.0";
@@ -67,6 +68,7 @@ export interface ServeHandlers {
 	prompt(text: string): Promise<string>;
 	cli?(args: string[]): Promise<ServeCliResult>;
 	rpc?: Pick<ServeRpcHandler, "subscribe" | "sendCommand">;
+	auth?: Pick<ServeAuthHandler, "listProviders" | "start" | "status" | "answer" | "cancel">;
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -138,6 +140,37 @@ export function startServer(config: ServeConfig, handlers: ServeHandlers): Promi
 				JSON.parse(raw);
 				handlers.rpc.sendCommand(raw);
 				return send(res, 200, { ok: true });
+			}
+			if (req.method === "GET" && path === "/v1/auth/providers") {
+				if (!handlers.auth) return send(res, 501, { error: "auth endpoint not enabled" });
+				return send(res, 200, { providers: await handlers.auth.listProviders() });
+			}
+			if (req.method === "POST" && path === "/v1/auth/login/start") {
+				if (!handlers.auth) return send(res, 501, { error: "auth endpoint not enabled" });
+				const body = (await readJson(req)) as { provider?: unknown; method?: unknown };
+				if (typeof body.provider !== "string" || !body.provider.trim())
+					return send(res, 400, { error: "provider is required" });
+				const method = body.method === "oauth" || body.method === "api_key" ? body.method : undefined;
+				return send(res, 200, await handlers.auth.start(body.provider.trim(), method));
+			}
+			const authStatusMatch = /^\/v1\/auth\/login\/([^/]+)$/.exec(path);
+			if (req.method === "GET" && authStatusMatch) {
+				if (!handlers.auth) return send(res, 501, { error: "auth endpoint not enabled" });
+				const view = handlers.auth.status(decodeURIComponent(authStatusMatch[1]));
+				return view ? send(res, 200, view) : send(res, 404, { error: "auth session not found" });
+			}
+			const authAnswerMatch = /^\/v1\/auth\/login\/([^/]+)\/answer$/.exec(path);
+			if (req.method === "POST" && authAnswerMatch) {
+				if (!handlers.auth) return send(res, 501, { error: "auth endpoint not enabled" });
+				const body = (await readJson(req)) as { value?: unknown };
+				if (typeof body.value !== "string") return send(res, 400, { error: "value is required" });
+				const view = await handlers.auth.answer(decodeURIComponent(authAnswerMatch[1]), body.value);
+				return view ? send(res, 200, view) : send(res, 404, { error: "auth session not found" });
+			}
+			const authCancelMatch = /^\/v1\/auth\/login\/([^/]+)\/cancel$/.exec(path);
+			if (req.method === "POST" && authCancelMatch) {
+				if (!handlers.auth) return send(res, 501, { error: "auth endpoint not enabled" });
+				return send(res, 200, { ok: handlers.auth.cancel(decodeURIComponent(authCancelMatch[1])) });
 			}
 			send(res, 404, { error: "not found" });
 		} catch (error) {
