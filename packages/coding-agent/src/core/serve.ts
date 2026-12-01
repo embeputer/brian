@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { APP_NAME, getAgentDir, VERSION } from "../config.ts";
 
+export const DEFAULT_SERVE_HOST = "0.0.0.0";
 export const DEFAULT_SERVE_PORT = 7333;
 const MAX_BODY = 1024 * 1024;
 
@@ -19,12 +20,15 @@ export function getServeConfigPath(): string {
 }
 
 /** Load the server settings, creating a random token on first use. The file is 0600. */
-export function loadServeConfig(file: string = getServeConfigPath()): ServeConfig {
+export function loadServeConfig(
+	file: string = getServeConfigPath(),
+	defaults: Partial<Pick<ServeConfig, "host" | "port">> = {},
+): ServeConfig {
 	let saved: Partial<ServeConfig> = {};
 	if (existsSync(file)) saved = JSON.parse(readFileSync(file, "utf8")) as Partial<ServeConfig>;
 	const config: ServeConfig = {
-		host: saved.host ?? "127.0.0.1",
-		port: saved.port ?? DEFAULT_SERVE_PORT,
+		host: saved.host ?? defaults.host ?? DEFAULT_SERVE_HOST,
+		port: saved.port ?? defaults.port ?? DEFAULT_SERVE_PORT,
 		token: saved.token ?? randomBytes(24).toString("base64url"),
 	};
 	if (saved.token !== config.token || saved.host !== config.host || saved.port !== config.port) {

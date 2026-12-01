@@ -106,12 +106,22 @@ describe("service plan", () => {
 });
 
 describe("serve config", () => {
-	it("creates a token once and keeps it private", () => {
+	it("creates a token once, binds to 0.0.0.0 by default, and keeps the file private", () => {
 		const file = join(root, "serve.json");
 		const first = loadServeConfig(file);
+		expect(first.host).toBe("0.0.0.0");
 		expect(first.token.length).toBeGreaterThan(20);
 		expect(statSync(file).mode & 0o777).toBe(0o600);
 		expect(loadServeConfig(file).token).toBe(first.token);
+	});
+
+	it("persists an initial host/port override instead of saving 0.0.0.0 first", () => {
+		const file = join(root, "serve-loopback.json");
+		const first = loadServeConfig(file, { host: "127.0.0.1", port: 8444 });
+		expect(first.host).toBe("127.0.0.1");
+		expect(first.port).toBe(8444);
+		expect(loadServeConfig(file).host).toBe("127.0.0.1");
+		expect(loadServeConfig(file).port).toBe(8444);
 	});
 });
 
@@ -223,5 +233,43 @@ describe("brian wake / sleep", () => {
 		expect(runSleep([], deps)).toBe(0);
 		expect(existsSync(plan.file)).toBe(false);
 		expect(log).toHaveBeenLastCalledWith("brian is asleep.");
+	});
+
+	it("probes loopback when configured with wildcard 0.0.0.0 or ::", async () => {
+		const log = vi.spyOn(console, "log").mockImplementation(() => {});
+		const plan = buildServicePlan({
+			platform: "linux",
+			home: root,
+			command,
+			logFile: join(root, "serve.log"),
+			env: {},
+		});
+		if (!plan) throw new Error("no plan");
+		const { run } = fakeRunner();
+
+		const v4Fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+		expect(
+			await runWake([], {
+				plan,
+				run,
+				config: { host: "0.0.0.0", port: 7333, token: "t" },
+				fetch: v4Fetch as unknown as typeof fetch,
+				waitMs: 0,
+			}),
+		).toBe(0);
+		expect(v4Fetch).toHaveBeenCalledWith("http://127.0.0.1:7333/v1/health");
+		expect(log.mock.calls.flat().join("\n")).not.toContain("0.0.0.0");
+
+		const v6Fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+		expect(
+			await runWake([], {
+				plan,
+				run,
+				config: { host: "::", port: 7333, token: "t" },
+				fetch: v6Fetch as unknown as typeof fetch,
+				waitMs: 0,
+			}),
+		).toBe(0);
+		expect(v6Fetch).toHaveBeenCalledWith("http://[::1]:7333/v1/health");
 	});
 });

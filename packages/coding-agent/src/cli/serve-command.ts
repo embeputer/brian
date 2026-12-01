@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import chalk from "chalk";
 import { APP_NAME } from "../config.ts";
 import { BeeperClient, loadBeeperConfig } from "../core/messaging/beeper.ts";
@@ -47,16 +48,40 @@ export interface ServeDeps {
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const stamp = () => new Date().toISOString();
 
+function reachableUrl(host: string, port: number): string {
+	if (host !== "0.0.0.0" && host !== "::") {
+		const formatted = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+		return `http://${formatted}:${port}`;
+	}
+	for (const entries of Object.values(networkInterfaces())) {
+		for (const info of entries ?? []) {
+			if (!info.internal && info.family === "IPv4") return `http://${info.address}:${port}`;
+		}
+	}
+	return `http://127.0.0.1:${port}`;
+}
+
 export async function runServe(args: string[], deps: ServeDeps = {}): Promise<number> {
 	if (args.includes("--help") || args.includes("-h")) {
 		console.log(SERVE_HELP);
 		return 0;
 	}
-	const config = { ...(deps.config ?? loadServeConfig()) };
+	let hostFlag: string | undefined;
+	let portFlag: number | undefined;
 	for (let i = 0; i < args.length; i++) {
-		if (args[i] === "--port") config.port = Number(args[++i]);
-		else if (args[i] === "--host") config.host = args[++i] ?? config.host;
+		if (args[i] === "--port") portFlag = Number(args[++i]);
+		else if (args[i] === "--host") hostFlag = args[++i];
 	}
+	if (portFlag !== undefined && (!Number.isInteger(portFlag) || portFlag < 0 || portFlag > 65535)) {
+		console.error(chalk.red("Error: --port must be 0-65535"));
+		return 1;
+	}
+	const baseConfig = deps.config ?? loadServeConfig(undefined, hostFlag ? { host: hostFlag } : {});
+	const config: ServeConfig = {
+		...baseConfig,
+		...(hostFlag ? { host: hostFlag } : {}),
+		...(portFlag !== undefined ? { port: portFlag } : {}),
+	};
 	if (!Number.isInteger(config.port) || config.port < 0 || config.port > 65535) {
 		console.error(chalk.red("Error: --port must be 0-65535"));
 		return 1;
@@ -96,7 +121,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 			},
 		});
 
-	const { server, url } = await startServer(config, {
+	const { server } = await startServer(config, {
 		status: () => ({
 			startedAt,
 			loops: Object.fromEntries(loops.map((l) => [l.name, { lastTick: ticks[l.name], lastError: errors[l.name] }])),
@@ -106,7 +131,12 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 		}),
 		prompt: (text) => executor.runTask(text),
 	});
-	console.log(`${APP_NAME} serve: listening on ${url} (${loops.map((l) => l.name).join(", ") || "no loops"})`);
+	const address = server.address();
+	const actualPort = typeof address === "object" && address ? address.port : config.port;
+	const advertisedUrl = reachableUrl(config.host, actualPort);
+	console.log(
+		`${APP_NAME} serve: listening on ${advertisedUrl} (${loops.map((l) => l.name).join(", ") || "no loops"})`,
+	);
 	const stopLoops = startLoops(loops, (name, error) => {
 		errors[name] = message(error);
 		console.error(`${stamp()} ${name}: ${message(error)}`);
@@ -162,7 +192,9 @@ export async function runWake(args: string[], deps: WakeDeps = {}): Promise<numb
 	if (!plan) return unsupported();
 	const run = deps.run ?? runCommand;
 	const config = deps.config ?? loadServeConfig();
-	const url = `http://${config.host}:${config.port}`;
+	const advertisedUrl = reachableUrl(config.host, config.port);
+	const probeHost = config.host === "0.0.0.0" ? "127.0.0.1" : config.host === "::" ? "[::1]" : config.host;
+	const probeUrl = `http://${probeHost}:${config.port}`;
 	if (args.includes("--status")) {
 		console.log(`${APP_NAME}: ${serviceState(plan, run)} (${plan.kind}, ${plan.file})`);
 		return 0;
@@ -180,8 +212,8 @@ export async function runWake(args: string[], deps: WakeDeps = {}): Promise<numb
 	} catch {
 		// best-effort: wake still succeeds if routine storage is read-only
 	}
-	if (await waitForHealth(url, deps.fetch ?? fetch, deps.waitMs ?? 10_000)) {
-		console.log(`${chalk.green(`${APP_NAME} is awake`)} at ${url}. It starts when you log in.`);
+	if (await waitForHealth(probeUrl, deps.fetch ?? fetch, deps.waitMs ?? 10_000)) {
+		console.log(`${chalk.green(`${APP_NAME} is awake`)} at ${advertisedUrl}. It starts when you log in.`);
 	} else {
 		console.log(
 			chalk.yellow(`${APP_NAME} was installed (${plan.file}) but isn't answering yet. Check ${plan.logFile}`),
