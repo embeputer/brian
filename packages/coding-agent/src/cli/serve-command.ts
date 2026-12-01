@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import chalk from "chalk";
 import { APP_NAME } from "../config.ts";
 import { BeeperClient, loadBeeperConfig } from "../core/messaging/beeper.ts";
@@ -46,6 +47,16 @@ export interface ServeDeps {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const stamp = () => new Date().toISOString();
+
+function reachableUrl(host: string, port: number): string {
+	if (host !== "0.0.0.0" && host !== "::") return `http://${host}:${port}`;
+	for (const entries of Object.values(networkInterfaces())) {
+		for (const info of entries ?? []) {
+			if (!info.internal && info.family === "IPv4") return `http://${info.address}:${port}`;
+		}
+	}
+	return `http://127.0.0.1:${port}`;
+}
 
 export async function runServe(args: string[], deps: ServeDeps = {}): Promise<number> {
 	if (args.includes("--help") || args.includes("-h")) {
@@ -106,7 +117,11 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 		}),
 		prompt: (text) => executor.runTask(text),
 	});
-	console.log(`${APP_NAME} serve: listening on ${url} (${loops.map((l) => l.name).join(", ") || "no loops"})`);
+	const actualPort = Number(new URL(url).port) || config.port;
+	const advertisedUrl = reachableUrl(config.host, actualPort);
+	console.log(
+		`${APP_NAME} serve: listening on ${advertisedUrl} (${loops.map((l) => l.name).join(", ") || "no loops"})`,
+	);
 	const stopLoops = startLoops(loops, (name, error) => {
 		errors[name] = message(error);
 		console.error(`${stamp()} ${name}: ${message(error)}`);
@@ -162,7 +177,7 @@ export async function runWake(args: string[], deps: WakeDeps = {}): Promise<numb
 	if (!plan) return unsupported();
 	const run = deps.run ?? runCommand;
 	const config = deps.config ?? loadServeConfig();
-	const url = `http://${config.host}:${config.port}`;
+	const advertisedUrl = reachableUrl(config.host, config.port);
 	const probeHost = config.host === "0.0.0.0" ? "127.0.0.1" : config.host === "::" ? "[::1]" : config.host;
 	const probeUrl = `http://${probeHost}:${config.port}`;
 	if (args.includes("--status")) {
@@ -183,7 +198,7 @@ export async function runWake(args: string[], deps: WakeDeps = {}): Promise<numb
 		// best-effort: wake still succeeds if routine storage is read-only
 	}
 	if (await waitForHealth(probeUrl, deps.fetch ?? fetch, deps.waitMs ?? 10_000)) {
-		console.log(`${chalk.green(`${APP_NAME} is awake`)} at ${url}. It starts when you log in.`);
+		console.log(`${chalk.green(`${APP_NAME} is awake`)} at ${advertisedUrl}. It starts when you log in.`);
 	} else {
 		console.log(
 			chalk.yellow(`${APP_NAME} was installed (${plan.file}) but isn't answering yet. Check ${plan.logFile}`),
