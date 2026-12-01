@@ -14,6 +14,7 @@ import {
 } from "../core/service.ts";
 import { createProcessExecutor, type RoutineExecutor, runDueRoutines } from "../extensions/brian/routine-runner.ts";
 import { RoutineStore } from "../extensions/brian/routines.ts";
+import { ensureWeeklyAuditScheduled } from "./audit-command.ts";
 import { createProcessDecider } from "./messages-command.ts";
 
 const SERVE_HELP = `Usage: ${APP_NAME} serve [--port <n>] [--host <h>] [--no-routines] [--no-gateway]
@@ -173,6 +174,11 @@ export async function runWake(args: string[], deps: WakeDeps = {}): Promise<numb
 		if (plan.kind === "systemd")
 			console.error(`If there's no user session bus (servers, containers), run ${APP_NAME} serve directly.`);
 		return 1;
+	}
+	try {
+		ensureWeeklyAuditScheduled();
+	} catch {
+		// best-effort: wake still succeeds if routine storage is read-only
 	}
 	if (await waitForHealth(url, deps.fetch ?? fetch, deps.waitMs ?? 10_000)) {
 		console.log(`${chalk.green(`${APP_NAME} is awake`)} at ${url}. It starts when you log in.`);

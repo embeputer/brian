@@ -22,7 +22,7 @@ import { buildServicePlan, removeService, serviceState } from "../core/service.t
 import { SettingsManager } from "../core/settings-manager.ts";
 import { loadSkills } from "../core/skills.ts";
 import { parseFrontmatter } from "../utils/frontmatter.ts";
-import { runAuditCommand } from "./audit-command.ts";
+import { ensureWeeklyAuditScheduled, runAuditCommand } from "./audit-command.ts";
 import { connectModel, saveDefaultModel } from "./connect-model.ts";
 import { runConnectBeeper, runMessagesCommand } from "./messages-command.ts";
 import { runRoutinesCommand } from "./routines-command.ts";
@@ -210,6 +210,11 @@ Messaging and other connections are set up later by asking Brian or with the CLI
 			!flags.switches.has("--no-wake") &&
 			!/^n/i.test((await ask("Wake Brian now? It runs in the background and starts when you log in [Y/n]")) ?? ""));
 	const awake = wake && (await runWake([])) === 0;
+	try {
+		ensureWeeklyAuditScheduled();
+	} catch {
+		// best-effort: setup still succeeds if routine storage is read-only
+	}
 	console.log(`\n${chalk.green("Brian is set up.")} Next:
   ${APP_NAME} "plan my week"         talk to Brian${awake ? "" : `\n  ${APP_NAME} wake                   run Brian in the background (routines, audit, messages)`}
   ${APP_NAME} doctor                 check providers, paths, and memory
