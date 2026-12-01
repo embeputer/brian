@@ -4,10 +4,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { APP_NAME, getAgentDir, VERSION } from "../config.ts";
+import type { ServeRpcHandler } from "./serve-rpc.ts";
 
 export const DEFAULT_SERVE_HOST = "0.0.0.0";
 export const DEFAULT_SERVE_PORT = 7333;
 const MAX_BODY = 1024 * 1024;
+const MAX_RPC_BODY = 16 * 1024 * 1024;
 
 export interface ServeConfig {
 	host: string;
@@ -64,6 +66,7 @@ export interface ServeHandlers {
 	status(): Record<string, unknown>;
 	prompt(text: string): Promise<string>;
 	cli?(args: string[]): Promise<ServeCliResult>;
+	rpc?: Pick<ServeRpcHandler, "subscribe" | "sendCommand">;
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -78,15 +81,19 @@ function authorized(req: IncomingMessage, token: string): boolean {
 	return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+async function readBody(req: IncomingMessage, maxBytes: number): Promise<string> {
 	let size = 0;
 	const chunks: Buffer[] = [];
 	for await (const chunk of req) {
 		size += (chunk as Buffer).length;
-		if (size > MAX_BODY) throw new Error("body too large");
+		if (size > maxBytes) throw new Error("body too large");
 		chunks.push(chunk as Buffer);
 	}
-	return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+	return Buffer.concat(chunks).toString("utf8");
+}
+
+async function readJson(req: IncomingMessage, maxBytes: number = MAX_BODY): Promise<unknown> {
+	return JSON.parse((await readBody(req, maxBytes)) || "{}");
 }
 
 /**
@@ -118,6 +125,19 @@ export function startServer(config: ServeConfig, handlers: ServeHandlers): Promi
 					return send(res, 400, { error: `command '${args[0]}' is not allowed over /v1/cli` });
 				if (!handlers.cli) return send(res, 501, { error: "cli endpoint not enabled" });
 				return send(res, 200, await handlers.cli(args));
+			}
+			if (req.method === "GET" && path === "/v1/rpc/events") {
+				if (!handlers.rpc) return send(res, 501, { error: "rpc endpoint not enabled" });
+				handlers.rpc.subscribe(res);
+				return;
+			}
+			if (req.method === "POST" && path === "/v1/rpc/command") {
+				if (!handlers.rpc) return send(res, 501, { error: "rpc endpoint not enabled" });
+				const raw = (await readBody(req, MAX_RPC_BODY)).trim();
+				if (!raw) return send(res, 400, { error: "command body is required" });
+				JSON.parse(raw);
+				handlers.rpc.sendCommand(raw);
+				return send(res, 200, { ok: true });
 			}
 			send(res, 404, { error: "not found" });
 		} catch (error) {

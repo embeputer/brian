@@ -14,6 +14,7 @@ import {
 	startLoops,
 	startServer,
 } from "../core/serve.ts";
+import { ProcessRpcBridge, type ServeRpcHandler } from "../core/serve-rpc.ts";
 import {
 	buildServicePlan,
 	type CommandRunner,
@@ -37,7 +38,9 @@ API (token in ~/.brian/agent/serve.json, send as Authorization: Bearer <token>):
   GET  /v1/health            no auth
   GET  /v1/status
   POST /v1/prompt {prompt}   -> {text}
-  POST /v1/cli {args}        -> {status, stdout, stderr}`;
+  POST /v1/cli {args}        -> {status, stdout, stderr}
+  GET  /v1/rpc/events        SSE stream of JSON-RPC events
+  POST /v1/rpc/command       send a JSON-RPC command line`;
 
 const WAKE_HELP = `Usage: ${APP_NAME} wake [--status]
        ${APP_NAME} sleep
@@ -50,6 +53,7 @@ export interface ServeDeps {
 	executor?: RoutineExecutor;
 	decide?: Decider;
 	cli?: (args: string[]) => Promise<ServeCliResult>;
+	rpc?: ServeRpcHandler;
 	routines?: RoutineStore;
 	messaging?: MessagingStore;
 	config?: ServeConfig;
@@ -151,6 +155,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 			},
 		});
 
+	const rpcBridge = deps.rpc ?? new ProcessRpcBridge();
 	const { server } = await startServer(config, {
 		status: () => ({
 			startedAt,
@@ -159,9 +164,11 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 			beeperConnected: Boolean(loadBeeperConfig(deps.beeperConfigFile)),
 			pendingDrafts: messaging.pendingDrafts().length,
 			isSetUp: existsSync(join(getMemoryDir(), "Agent", "User.md")),
+			rpcSupported: true,
 		}),
 		prompt: (text) => executor.runTask(text),
 		cli: deps.cli ?? runCliSubcommand,
+		rpc: rpcBridge,
 	});
 	const address = server.address();
 	const actualPort = typeof address === "object" && address ? address.port : config.port;
@@ -183,6 +190,7 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 		}
 	});
 	stopLoops();
+	rpcBridge.stop();
 	await new Promise((resolve) => server.close(resolve));
 	return 0;
 }

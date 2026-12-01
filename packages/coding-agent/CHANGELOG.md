@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `brian serve` now bridges a persistent `brian --mode rpc` process over authenticated `GET /v1/rpc/events` (SSE) and `POST /v1/rpc/command` (JSON), reporting `rpcSupported: true` in `GET /v1/status` so remote clients get full streaming, tool cards, sessions, models, thinking levels, images, and steer parity with local mode
+
 ## [0.2.5] - 2026-12-01
 
 ### Added

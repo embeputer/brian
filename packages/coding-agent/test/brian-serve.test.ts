@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -178,6 +179,49 @@ describe("local API", () => {
 				).status,
 			).toBe(400);
 		} finally {
+			await new Promise((resolve) => server.close(resolve));
+		}
+	});
+
+	it("bridges JSON-RPC commands and SSE events over /v1/rpc/*", async () => {
+		const commands: string[] = [];
+		const clients: ServerResponse[] = [];
+		const rpc = {
+			subscribe(res: ServerResponse) {
+				res.writeHead(200, { "content-type": "text/event-stream" });
+				res.write(": connected\n\n");
+				clients.push(res);
+			},
+			sendCommand(line: string) {
+				commands.push(line);
+				for (const c of clients) c.write(`data: {"type":"response","echo":${line}}\n\n`);
+			},
+		};
+		const { server, url } = await startServer(
+			{ host: "127.0.0.1", port: 0, token: "secret-token" },
+			{ status: () => ({ ok: 1 }), prompt: async () => "", rpc },
+		);
+		try {
+			const auth = { authorization: "Bearer secret-token" };
+			expect((await fetch(`${url}/v1/rpc/events`)).status).toBe(401);
+			const sseRes = await fetch(`${url}/v1/rpc/events`, { headers: auth });
+			expect(sseRes.status).toBe(200);
+			const reader = sseRes.body?.getReader();
+			expect(reader).toBeDefined();
+			await reader?.read(); // initial : connected
+			const cmdRes = await fetch(`${url}/v1/rpc/command`, {
+				method: "POST",
+				headers: auth,
+				body: JSON.stringify({ id: "1", type: "get_state" }),
+			});
+			expect(cmdRes.status).toBe(200);
+			expect(commands).toEqual(['{"id":"1","type":"get_state"}']);
+			const chunk = await reader?.read();
+			const text = new TextDecoder().decode(chunk?.value);
+			expect(text).toContain('data: {"type":"response","echo":{"id":"1","type":"get_state"}}');
+			await reader?.cancel();
+		} finally {
+			for (const c of clients) c.end();
 			await new Promise((resolve) => server.close(resolve));
 		}
 	});
