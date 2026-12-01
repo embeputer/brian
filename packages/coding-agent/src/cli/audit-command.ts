@@ -4,7 +4,7 @@ import { APP_NAME, getAgentDir, getMemoryDir } from "../config.ts";
 import { AUDIT_PROMPT, buildAuditReport, formatAuditReport, type UsageStore } from "../core/audit.ts";
 import { getUsageStore } from "../extensions/audit/index.ts";
 import { createProcessExecutor, type RoutineExecutor } from "../extensions/brian/routine-runner.ts";
-import { describeSchedule, RoutineStore } from "../extensions/brian/routines.ts";
+import { describeSchedule, type Routine, RoutineStore } from "../extensions/brian/routines.ts";
 
 const HELP = `Usage: ${APP_NAME} audit [options]
 
@@ -23,6 +23,21 @@ export interface AuditDeps {
 	memoryDir?: string;
 }
 
+export function ensureWeeklyAuditScheduled(
+	routines: RoutineStore = new RoutineStore(),
+	when = "sunday 10am",
+): { routine: Routine; created: boolean } {
+	const existing = routines.list().find((r) => r.type === "task" && r.payload === AUDIT_PROMPT);
+	if (existing) return { routine: existing, created: false };
+	const routine = routines.add({
+		type: "task",
+		payload: AUDIT_PROMPT,
+		when,
+		recurrence: "weekly",
+	});
+	return { routine, created: true };
+}
+
 export async function runAuditCommand(args: string[], deps: AuditDeps = {}): Promise<number> {
 	const usage = deps.usage ?? getUsageStore();
 	const routines = deps.routines ?? new RoutineStore();
@@ -35,17 +50,12 @@ export async function runAuditCommand(args: string[], deps: AuditDeps = {}): Pro
 	try {
 		if (has("--schedule")) {
 			const index = args.indexOf("--when");
-			const existing = audits();
-			if (existing.length) {
-				console.log(`Already scheduled: ${existing[0].id} ${describeSchedule(existing[0])}`);
+			const when = index >= 0 ? (args[index + 1] ?? "") : "sunday 10am";
+			const { routine, created } = ensureWeeklyAuditScheduled(routines, when);
+			if (!created) {
+				console.log(`Already scheduled: ${routine.id} ${describeSchedule(routine)}`);
 				return 0;
 			}
-			const routine = routines.add({
-				type: "task",
-				payload: AUDIT_PROMPT,
-				when: index >= 0 ? (args[index + 1] ?? "") : "sunday 10am",
-				recurrence: "weekly",
-			});
 			console.log(`Weekly audit ${routine.id}: ${describeSchedule(routine)}`);
 			console.log(chalk.dim(`Runs while \`${APP_NAME} routines daemon\` is running.`));
 			return 0;

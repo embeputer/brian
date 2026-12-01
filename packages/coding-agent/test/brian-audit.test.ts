@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runAuditCommand } from "../src/cli/audit-command.ts";
+import { ensureWeeklyAuditScheduled, runAuditCommand } from "../src/cli/audit-command.ts";
 import { AUDIT_PROMPT, buildAuditReport, classifyUse, UsageStore } from "../src/core/audit.ts";
 import { ensureMemoryVault, writeMemoryNote } from "../src/core/memory/vault.ts";
 import { RoutineStore } from "../src/extensions/brian/routines.ts";
@@ -97,5 +97,16 @@ describe("audit", () => {
 		expect(usage.read().lastAudit).not.toBeNull();
 		expect(await runAuditCommand(["--unschedule"], deps)).toBe(0);
 		expect(routines.list()).toEqual([]);
+	});
+
+	it("ensures weekly audit is scheduled idempotently for all Brians", () => {
+		const routines = new RoutineStore(join(dir, "auto-routines.json"));
+		const first = ensureWeeklyAuditScheduled(routines);
+		expect(first.created).toBe(true);
+		expect(first.routine).toMatchObject({ type: "task", payload: AUDIT_PROMPT, recurrence: "weekly" });
+		const second = ensureWeeklyAuditScheduled(routines);
+		expect(second.created).toBe(false);
+		expect(second.routine.id).toBe(first.routine.id);
+		expect(routines.list()).toHaveLength(1);
 	});
 });
