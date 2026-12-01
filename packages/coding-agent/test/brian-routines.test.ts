@@ -154,4 +154,47 @@ describe("brian routines command", () => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		expect(await runRoutinesCommand(["add", "no time"], store, exec)).toBe(1);
 	});
+
+	it("outputs routine run history as JSON", async () => {
+		const log = vi.spyOn(console, "log").mockImplementation(() => {});
+		const exec = executor();
+		const first = store.add({ type: "task", payload: "nightly dream", when: "1h", recurrence: "daily" });
+		const second = store.add({ type: "reminder", payload: "stretch", when: "1h" });
+		store.recordRun(first.id, {
+			startedAt: 1_000,
+			finishedAt: 2_000,
+			status: "succeeded",
+			output: "- Distilled 2 notes\n- Morning briefing ready",
+		});
+		store.recordRun(second.id, {
+			startedAt: 3_000,
+			finishedAt: 3_500,
+			status: "succeeded",
+			output: "stretch",
+		});
+
+		expect(await runRoutinesCommand(["history", "--json"], store, exec)).toBe(0);
+		const allRuns = JSON.parse(String(log.mock.calls[0]?.[0])) as Array<{
+			routineId: string;
+			status: string;
+			output: string;
+		}>;
+		expect(allRuns).toHaveLength(2);
+		expect(allRuns[0]).toMatchObject({
+			routineId: second.id,
+			status: "succeeded",
+			output: "stretch",
+		});
+		expect(allRuns[1]).toMatchObject({
+			routineId: first.id,
+			status: "succeeded",
+			output: "- Distilled 2 notes\n- Morning briefing ready",
+		});
+
+		log.mockClear();
+		expect(await runRoutinesCommand(["history", first.id, "--json"], store, exec)).toBe(0);
+		const filtered = JSON.parse(String(log.mock.calls[0]?.[0])) as Array<{ routineId: string }>;
+		expect(filtered).toHaveLength(1);
+		expect(filtered[0]?.routineId).toBe(first.id);
+	});
 });

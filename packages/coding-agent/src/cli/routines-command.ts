@@ -15,7 +15,7 @@ const HELP = `Usage: ${APP_NAME} routines <command>
       [--task] [--tz <IANA zone>]                  time: 30m, 2h, tomorrow 9am; recurrence: daily, weekly, every 2h, cron
   remove <id>                                      Delete a routine
   pause <id> | resume <id>                         Stop or restart a routine
-  history [id]                                     Show recent runs
+  history [id] [--json]                            Show recent runs
   run [id]                                         Run due routines once (or one routine now)
   daemon [--interval <seconds>]                    Keep running due routines (default every 30s)`;
 
@@ -82,13 +82,19 @@ export async function runRoutinesCommand(
 				console.log(`${routine.id}  ${describeSchedule(routine)}`);
 				return 0;
 			}
-			case "history":
-				for (const run of store.history(positional[0])) {
-					console.log(
-						`${new Date(run.startedAt).toLocaleString()}  ${run.routineId}  ${run.status}  ${run.output.split("\n")[0]}`,
-					);
+			case "history": {
+				const runs = store.history(positional[0]);
+				if (switches.has("--json")) {
+					console.log(JSON.stringify(runs, null, 2));
+				} else {
+					for (const run of runs) {
+						console.log(
+							`${new Date(run.startedAt).toLocaleString()}  ${run.routineId}  ${run.status}  ${run.output.split("\n")[0]}`,
+						);
+					}
 				}
 				return 0;
+			}
 			case "run": {
 				if (positional[0]) {
 					const routine = store.get(positional[0]);
