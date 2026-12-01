@@ -1,6 +1,6 @@
 {
 	"name": "@brian-agent/a2a",
-	"version": "0.2.8",
+	"version": "0.2.9",
 	"description": "Agent2Agent (A2A) protocol integration for brian agents",
 	"type": "module",
 	"main": "./dist/index.js",
