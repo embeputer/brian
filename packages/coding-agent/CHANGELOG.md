@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- `brian mcp enable <server>` and `brian mcp disable <server>` to toggle MCP connectors on/off without removing configuration or OAuth credentials ([#50](https://github.com/embeputer/brian/pull/50))
+- `POST /v1/auth/logout` endpoint on `brian serve` for removing AI provider credentials from remote clients ([#50](https://github.com/embeputer/brian/pull/50))
+
+### Fixed
+
+- `brian serve`: pass `--continue` to `ProcessRpcBridge` and reload the RPC worker on MCP mutations so remote conversations persist across restarts and connector toggles ([#50](https://github.com/embeputer/brian/pull/50))
+
 ## [0.2.10] - 2026-12-02
 
 ### Added
