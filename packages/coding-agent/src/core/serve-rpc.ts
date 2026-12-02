@@ -31,7 +31,7 @@ export class ProcessRpcBridge implements ServeRpcHandler {
 		}
 		const entry = process.argv[1];
 		const includeEntry = Boolean(entry && !entry.startsWith("/$bunfs/"));
-		const args = [...process.execArgv, ...(includeEntry && entry ? [entry] : []), "--mode", "rpc"];
+		const args = [...process.execArgv, ...(includeEntry && entry ? [entry] : []), "--mode", "rpc", "--continue"];
 		const child = spawn(process.execPath, args, {
 			stdio: ["pipe", "pipe", "pipe"],
 			env: { ...process.env, ...this.extraEnv },
