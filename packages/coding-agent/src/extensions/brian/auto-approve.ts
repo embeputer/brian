@@ -13,7 +13,6 @@
 //      request and redacted tool arguments, returning approve / ask / deny.
 
 import type { Api, AssistantMessage, Model } from "@brian-agent/ai";
-import { completeSimple } from "@brian-agent/ai/compat";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -298,11 +297,6 @@ export async function defaultEvaluateAction(
 		return { decision: "ask", risk: "medium", reason: "No active model available to auto-evaluate this action." };
 	}
 
-	const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
-	if (!auth.ok) {
-		return { decision: "ask", risk: "medium", reason: "Auto-approve evaluator could not resolve model auth." };
-	}
-
 	const preview = formatActionPreview(req.toolName, req.input);
 	const userPrompt = [
 		`User's latest request: ${req.userIntent || "(none)"}`,
@@ -315,20 +309,20 @@ export async function defaultEvaluateAction(
 	const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeoutSignal]) : timeoutSignal;
 
 	try {
-		const response = await completeSimple(
-			model,
-			{
-				systemPrompt: EVALUATOR_SYSTEM_PROMPT,
-				messages: [{ role: "user", content: userPrompt, timestamp: Date.now() }],
-			},
-			{
-				apiKey: auth.apiKey,
-				headers: auth.headers,
-				maxTokens: EVALUATOR_MAX_TOKENS,
-				cacheRetention: "none",
-				signal,
-			},
-		);
+		const response = await ctx.modelRegistry
+			.streamSimple(
+				model,
+				{
+					systemPrompt: EVALUATOR_SYSTEM_PROMPT,
+					messages: [{ role: "user", content: userPrompt, timestamp: Date.now() }],
+				},
+				{
+					maxTokens: EVALUATOR_MAX_TOKENS,
+					cacheRetention: "none",
+					signal,
+				},
+			)
+			.result();
 		const text = extractAssistantText(response);
 		const verdict = parseVerdict(text);
 		if (!verdict) {
