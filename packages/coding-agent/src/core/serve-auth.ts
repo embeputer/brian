@@ -273,7 +273,10 @@ export class ServeAuthBridge implements ServeAuthHandler {
 	async logout(providerId: string): Promise<void> {
 		const runtime = await ModelRuntime.create();
 		await runtime.logout(providerId);
-		this.onLoginSuccess?.(providerId);
+		const remaining = await runtime.getAvailable();
+		if (remaining.length > 0) {
+			this.onLoginSuccess?.(providerId);
+		}
 	}
 
 	stop(): void {
