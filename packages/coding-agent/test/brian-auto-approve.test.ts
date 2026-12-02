@@ -86,6 +86,7 @@ describe("classifyStaticPolicy", () => {
 		expect(classifyStaticPolicy("write", { path: "/Users/em/.ssh/authorized_keys" }).kind).toBe("ask");
 		expect(classifyStaticPolicy("stripe_charge_card", { amount: 5000 }).kind).toBe("ask");
 		expect(classifyStaticPolicy("gmail_send_email", { to: "a@b.com" }).kind).toBe("ask");
+		expect(classifyStaticPolicy("messages", { action: "send", chat: "Mom", text: "hi" }).kind).toBe("ask");
 	});
 
 	it("routes routine mutating actions to the minimal evaluator", () => {

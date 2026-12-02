@@ -177,6 +177,13 @@ export function classifyStaticPolicy(
 		}
 	}
 
+	if (toolName === "messages") {
+		const action = typeof input.action === "string" ? input.action : "";
+		if (action === "send") {
+			return { kind: "ask", reason: "Sending a chat message as the user always requires manual approval." };
+		}
+	}
+
 	if (ALWAYS_ASK_TOOL_NAME_RE.test(toolName)) {
 		return { kind: "ask", reason: `High-risk action (${toolName}) always requires manual approval.` };
 	}
