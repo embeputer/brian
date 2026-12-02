@@ -70,7 +70,7 @@ export interface ServeHandlers {
 	prompt(text: string): Promise<string>;
 	cli?(args: string[]): Promise<ServeCliResult>;
 	rpc?: Pick<ServeRpcHandler, "subscribe" | "sendCommand" | "restart">;
-	auth?: Pick<ServeAuthHandler, "listProviders" | "start" | "status" | "answer" | "cancel">;
+	auth?: Pick<ServeAuthHandler, "listProviders" | "start" | "status" | "answer" | "cancel" | "logout">;
 	bridge?: Pick<ServeBridgeHandler, "subscribe" | "status" | "invoke" | "respond">;
 }
 
@@ -179,6 +179,14 @@ export function startServer(config: ServeConfig, handlers: ServeHandlers): Promi
 			if (req.method === "POST" && authCancelMatch) {
 				if (!handlers.auth) return send(res, 501, { error: "auth endpoint not enabled" });
 				return send(res, 200, { ok: handlers.auth.cancel(decodeURIComponent(authCancelMatch[1])) });
+			}
+			if (req.method === "POST" && path === "/v1/auth/logout") {
+				if (!handlers.auth?.logout) return send(res, 501, { error: "auth logout not enabled" });
+				const body = (await readJson(req)) as { provider?: unknown };
+				if (typeof body.provider !== "string" || !body.provider.trim())
+					return send(res, 400, { error: "provider is required" });
+				await handlers.auth.logout(body.provider.trim());
+				return send(res, 200, { ok: true });
 			}
 			if (req.method === "GET" && path === "/v1/bridge/events") {
 				if (!handlers.bridge) return send(res, 501, { error: "bridge endpoint not enabled" });

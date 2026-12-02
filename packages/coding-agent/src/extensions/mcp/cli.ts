@@ -20,6 +20,7 @@ import {
 	loadMcpConfig,
 	type McpServerEntry,
 	removeMcpServerConfig,
+	updateMcpServerConfig,
 } from "./config.ts";
 import {
 	createDefaultTransport,
@@ -34,6 +35,8 @@ const HELP = `${chalk.bold("Usage:")}
   ${APP_NAME} mcp add <server> [options] -- <command> [args...]
   ${APP_NAME} mcp add <server> [options] --url <url>
   ${APP_NAME} mcp remove <server> [-l]
+  ${APP_NAME} mcp enable <server>
+  ${APP_NAME} mcp disable <server>
   ${APP_NAME} mcp list [--json]
   ${APP_NAME} mcp login <server> [--timeout <seconds>]
   ${APP_NAME} mcp logout <server>
@@ -44,6 +47,8 @@ Reads ~/${CONFIG_DIR_NAME}/agent/mcp.json and, in trusted projects, ${CONFIG_DIR
 Commands:
   add <server>            Add or replace a server in mcp.json
   remove <server>         Remove a server from mcp.json
+  enable <server>         Enable a configured server without reconnecting
+  disable <server>        Disable a configured server without removing it
   list                    Show state, tools, and errors (exits 1 on failure)
   login <server>          Sign in through the browser
   logout <server>         Delete the stored OAuth credentials
@@ -214,6 +219,32 @@ export async function runMcpCommand(args: string[], options: McpCommandOptions):
 				return 1;
 			}
 			return list(loaded, parsed.values.has("json"), untrustedNote, options, credentials, log);
+		}
+		case "enable":
+		case "disable": {
+			const parsed = parseOptions(rest, {}, error);
+			if (!parsed) return 1;
+			const [name, ...extra] = parsed.positional;
+			if (!name || extra.length > 0) {
+				error(`Usage: ${APP_NAME} mcp ${command} <server>\n${HELP_HINT}`);
+				return 1;
+			}
+			const entry = loaded.servers.find((server) => server.name === name);
+			if (!entry) {
+				error(
+					`No MCP server named "${name}".${untrustedNote ? ` ${untrustedNote}` : ""} Configured: ${loaded.servers.map((server) => server.name).join(", ") || "none"}.`,
+				);
+				return 1;
+			}
+			const enabled = command === "enable";
+			try {
+				updateMcpServerConfig(entry.override ?? entry.source, name, { enabled });
+			} catch (updateError) {
+				error(errorMessage(updateError));
+				return 1;
+			}
+			log(`${enabled ? "Enabled" : "Disabled"} MCP server "${name}".`);
+			return 0;
 		}
 		case "login":
 		case "logout": {

@@ -184,6 +184,13 @@ export async function runServe(args: string[], deps: ServeDeps = {}): Promise<nu
 				result.status === 0 &&
 				(cmd === "setup" ||
 					cmd === "model" ||
+					(cmd === "mcp" &&
+						(sub === "add" ||
+							sub === "remove" ||
+							sub === "enable" ||
+							sub === "disable" ||
+							sub === "login" ||
+							sub === "logout")) ||
 					((cmd === "skill" || cmd === "skills") &&
 						(sub === "new" || sub === "add" || sub === "remove" || sub === "rm")))
 			) {

@@ -37,6 +37,7 @@ export interface ServeAuthHandler {
 	status(id: string): ServeAuthSessionView | null;
 	answer(id: string, value: string): Promise<ServeAuthSessionView | null>;
 	cancel(id: string): boolean;
+	logout?(provider: string): Promise<void>;
 	stop(): void;
 }
 
@@ -267,6 +268,12 @@ export class ServeAuthBridge implements ServeAuthHandler {
 		session.rejectPrompt?.(new Error("cancelled"));
 		this.sessions.delete(id);
 		return true;
+	}
+
+	async logout(providerId: string): Promise<void> {
+		const runtime = await ModelRuntime.create();
+		await runtime.logout(providerId);
+		this.onLoginSuccess?.(providerId);
 	}
 
 	stop(): void {
