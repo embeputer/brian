@@ -425,7 +425,7 @@ export function installAutoApprove(brian: ExtensionAPI, options: InstallAutoAppr
 				verdict.risk === "high" ? "High risk" : verdict.risk === "medium" ? "Needs approval" : "Confirm";
 			const title = `Brian Auto-Approve · ${event.toolName} (${riskBadge})`;
 			const message = `${verdict.reason}\n\n${preview}`;
-			const allowed = await ctx.ui.confirm(title, message);
+			const allowed = await ctx.ui.confirm(title, message, ctx.signal ? { signal: ctx.signal } : undefined);
 			if (!allowed) {
 				return {
 					block: true,
