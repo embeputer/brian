@@ -1,6 +1,6 @@
 {
 	"name": "@brian-agent/codemode",
-	"version": "0.2.9",
+	"version": "0.2.10",
 	"description": "Sandboxed JavaScript execution where the only capability is calling injected tools",
 	"type": "module",
 	"main": "./dist/index.js",
