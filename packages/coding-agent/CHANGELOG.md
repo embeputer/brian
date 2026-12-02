@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Built-in `vault` extension and `/v1/bridge/*` Vault/timeout support (`vault=1`, `folderConnected`/`vaultConnected`, `timeoutMs` up to 5 minutes) for Brian Desktop's encrypted Vault, auto-approved logins, and payment approval cards with checkout screenshots ([#48](https://github.com/embeputer/brian/pull/48))
+- Brian Auto-Approve runtime `tool_call` evaluator (replacing `propose_plan` plan mode) with fast-path read-only tools, hard-gated high-risk actions (including `messages(action: "send")`), a minimal evaluator agent for routine mutating tools, and `/auto-approve on|strict|off` ([#48](https://github.com/embeputer/brian/pull/48))
+
+### Removed
+
+- Legacy `propose_plan` plan-mode tool and `createDeferredApprovalHook` ([#48](https://github.com/embeputer/brian/pull/48))
+
 ## [0.2.9] - 2026-12-01
 
 ### Fixed
