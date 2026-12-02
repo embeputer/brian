@@ -172,13 +172,30 @@ export function classifyStaticPolicy(
 
 	if (toolName === "local_folder") {
 		const action = typeof input.action === "string" ? input.action : "";
-		if (action === "list" || action === "read" || action === "search") {
+		if (action === "status" || action === "list" || action === "read" || action === "search") {
+			return { kind: "allow" };
+		}
+	}
+
+	if (toolName === "todo") {
+		const action = typeof input.action === "string" ? input.action : "";
+		if (action === "list") {
+			return { kind: "allow" };
+		}
+	}
+
+	if (toolName === "routines") {
+		const action = typeof input.action === "string" ? input.action : "";
+		if (action === "list" || action === "history") {
 			return { kind: "allow" };
 		}
 	}
 
 	if (toolName === "messages") {
 		const action = typeof input.action === "string" ? input.action : "";
+		if (action === "chats" || action === "read" || action === "search" || action === "drafts") {
+			return { kind: "allow" };
+		}
 		if (action === "send") {
 			return { kind: "ask", reason: "Sending a chat message as the user always requires manual approval." };
 		}

@@ -74,6 +74,11 @@ describe("classifyStaticPolicy", () => {
 		expect(classifyStaticPolicy("read", { path: "README.md" })).toEqual({ kind: "allow" });
 		expect(classifyStaticPolicy("grep", { pattern: "foo" })).toEqual({ kind: "allow" });
 		expect(classifyStaticPolicy("local_folder", { action: "list" })).toEqual({ kind: "allow" });
+		expect(classifyStaticPolicy("local_folder", { action: "status" })).toEqual({ kind: "allow" });
+		expect(classifyStaticPolicy("todo", { action: "list" })).toEqual({ kind: "allow" });
+		expect(classifyStaticPolicy("routines", { action: "list" })).toEqual({ kind: "allow" });
+		expect(classifyStaticPolicy("routines", { action: "history" })).toEqual({ kind: "allow" });
+		expect(classifyStaticPolicy("messages", { action: "chats" })).toEqual({ kind: "allow" });
 		expect(classifyStaticPolicy("vault", { action: "use_card" })).toEqual({ kind: "allow" });
 		expect(classifyStaticPolicy("vault", { action: "use_login" })).toEqual({ kind: "allow" });
 	});
