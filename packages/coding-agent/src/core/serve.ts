@@ -185,7 +185,8 @@ export function startServer(config: ServeConfig, handlers: ServeHandlers): Promi
 				const parsedUrl = new URL(req.url ?? "/", "http://localhost");
 				const folderName = parsedUrl.searchParams.get("folderName") ?? "";
 				const folderPath = parsedUrl.searchParams.get("folderPath") ?? "";
-				handlers.bridge.subscribe(res, folderName, folderPath);
+				const vaultEnabled = parsedUrl.searchParams.get("vault") === "1";
+				handlers.bridge.subscribe(res, folderName, folderPath, vaultEnabled);
 				return;
 			}
 			if (req.method === "GET" && path === "/v1/bridge/status") {
@@ -194,14 +195,20 @@ export function startServer(config: ServeConfig, handlers: ServeHandlers): Promi
 			}
 			if (req.method === "POST" && path === "/v1/bridge/invoke") {
 				if (!handlers.bridge) return send(res, 501, { error: "bridge endpoint not enabled" });
-				const body = (await readJson(req, MAX_RPC_BODY)) as { action?: unknown; params?: unknown };
+				const body = (await readJson(req, MAX_RPC_BODY)) as {
+					action?: unknown;
+					params?: unknown;
+					timeoutMs?: unknown;
+				};
 				if (typeof body.action !== "string" || !body.action.trim())
 					return send(res, 400, { error: "action is required" });
 				const params =
 					body.params && typeof body.params === "object" && !Array.isArray(body.params)
 						? (body.params as Record<string, unknown>)
 						: {};
-				return send(res, 200, { result: await handlers.bridge.invoke(body.action.trim(), params) });
+				const timeoutMs =
+					typeof body.timeoutMs === "number" && Number.isFinite(body.timeoutMs) ? body.timeoutMs : undefined;
+				return send(res, 200, { result: await handlers.bridge.invoke(body.action.trim(), params, timeoutMs) });
 			}
 			if (req.method === "POST" && path === "/v1/bridge/response") {
 				if (!handlers.bridge) return send(res, 501, { error: "bridge endpoint not enabled" });

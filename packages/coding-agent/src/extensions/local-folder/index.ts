@@ -48,10 +48,12 @@ export default function localFolderExtension(brian: ExtensionAPI): void {
 			if (args.action === "status") {
 				const status = (await callBridge("/v1/bridge/status")) as {
 					connected: boolean;
+					folderConnected?: boolean;
 					folderName: string | null;
 					folderPath: string | null;
 				};
-				const text = status.connected
+				const hasFolder = Boolean(status.folderConnected ?? (status.connected && status.folderPath));
+				const text = hasFolder
 					? `Connected to user's local folder: ${status.folderName ?? "(unnamed)"} (${status.folderPath ?? ""})`
 					: "No local folder is currently shared from Brian Desktop.";
 				return { content: [{ type: "text" as const, text }], details: status as Record<string, unknown> };

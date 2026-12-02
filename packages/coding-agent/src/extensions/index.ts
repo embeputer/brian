@@ -12,6 +12,7 @@ import messagesExtension from "./messages/index.ts";
 import reportProgressExtension from "./report-progress/index.ts";
 import subagentExtension from "./subagent/index.ts";
 import toolSearchExtension from "./tool-search/index.ts";
+import vaultExtension from "./vault/index.ts";
 import webfetchExtension from "./webfetch/index.ts";
 
 export const builtInExtensions: InlineExtension[] = [
@@ -29,4 +30,5 @@ export const builtInExtensions: InlineExtension[] = [
 	{ name: "audit", factory: auditExtension },
 	{ name: "messages", factory: messagesExtension },
 	{ name: "local_folder", factory: localFolderExtension },
+	{ name: "vault", factory: vaultExtension },
 ];
