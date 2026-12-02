@@ -364,6 +364,8 @@ describe("loops", () => {
 			const stRes = await fetch(`${url}/v1/bridge/status`, { headers: { authorization: "Bearer s" } });
 			expect(await stRes.json()).toEqual({
 				connected: true,
+				folderConnected: true,
+				vaultConnected: false,
 				folderName: "my-proj",
 				folderPath: "/Users/em/my-proj",
 			});
@@ -394,6 +396,69 @@ describe("loops", () => {
 			const invokeRes = await invokePromise;
 			expect(invokeRes.status).toBe(200);
 			expect(await invokeRes.json()).toEqual({ result: "README.md\nsrc/" });
+		} finally {
+			ac.abort();
+			bridge.stop();
+			await new Promise((r) => server.close(r));
+		}
+	});
+
+	it("bridges vault-only desktop connections and custom timeoutMs over /v1/bridge/*", async () => {
+		const bridge = new ServeFolderBridge();
+		const { server, url } = await startServer(
+			{ host: "127.0.0.1", port: 0, token: "s" },
+			{ status: () => ({}), prompt: async () => "", bridge },
+		);
+		const ac = new AbortController();
+		try {
+			const sseRes = await fetch(`${url}/v1/bridge/events?vault=1`, {
+				headers: { authorization: "Bearer s" },
+				signal: ac.signal,
+			});
+			expect(sseRes.status).toBe(200);
+			const reader = sseRes.body!.getReader();
+			const dec = new TextDecoder();
+			await reader.read();
+
+			const stRes = await fetch(`${url}/v1/bridge/status`, { headers: { authorization: "Bearer s" } });
+			expect(await stRes.json()).toEqual({
+				connected: true,
+				folderConnected: false,
+				vaultConnected: true,
+				folderName: null,
+				folderPath: null,
+			});
+
+			const invokePromise = fetch(`${url}/v1/bridge/invoke`, {
+				method: "POST",
+				headers: { authorization: "Bearer s", "content-type": "application/json" },
+				body: JSON.stringify({
+					action: "vault_use_card",
+					timeoutMs: 120_000,
+					params: { merchant: "Stripe", amount: "$49.00" },
+				}),
+			});
+
+			let buf = "";
+			while (!buf.includes("data: ")) {
+				const chunk = await reader.read();
+				if (chunk.done) break;
+				buf += dec.decode(chunk.value);
+			}
+			const dataLine = buf.split("\n").find((l) => l.startsWith("data: "))!;
+			const req = JSON.parse(dataLine.slice(6)) as { id: string; action: string; params: Record<string, unknown> };
+			expect(req.action).toBe("vault_use_card");
+			expect(req.params.merchant).toBe("Stripe");
+
+			await fetch(`${url}/v1/bridge/response`, {
+				method: "POST",
+				headers: { authorization: "Bearer s", "content-type": "application/json" },
+				body: JSON.stringify({ id: req.id, ok: true, result: { approved: true, lastFour: "4242" } }),
+			});
+
+			const invokeRes = await invokePromise;
+			expect(invokeRes.status).toBe(200);
+			expect(await invokeRes.json()).toEqual({ result: { approved: true, lastFour: "4242" } });
 		} finally {
 			ac.abort();
 			bridge.stop();
