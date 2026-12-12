@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "revision": "sha256-dc69ddde11aa0356c1734fab15c81b07327d0b26d6bce285975a68c1e3ba8fd1",
-  "generatedAt": "2026-12-11T15:27:20.086Z",
+  "revision": "sha256-f40a222065b0df529357d5f647c987c6167e22abbf74e8f14e09472209f12486",
+  "generatedAt": "2026-12-12T09:48:13.610Z",
   "sourceCommit": "f50fd51467aa49a1872b0d70e92714197ed64d34",
   "providerCount": 41,
-  "modelCount": 1637,
-  "chatModelCount": 1637,
+  "modelCount": 1636,
+  "chatModelCount": 1636,
   "imageModelCount": 77,
-  "classifierModelCount": 81,
+  "classifierModelCount": 82,
   "totalModelCount": 1795,
   "modelTypes": [
     "chat",
